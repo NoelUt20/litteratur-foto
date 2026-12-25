@@ -19,3 +19,5 @@ This repository is public. The connection link (script address and key) and phot
 ## Release
 
 Change `VERSION` in `sw.js`. Changes to `script/` are pasted into the Apps Script project and deployed as a new version of the same deployment, which keeps the address.
+
+`connectPhone` puts the connection link in a private Google Doc. Fill in `WEB_APP_URL` in the editor first, not here.

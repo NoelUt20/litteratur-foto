@@ -6,11 +6,19 @@ var APP_URL = 'https://noelut20.github.io/litteratur-foto/';
 var MAX_PER_DOC = 90;   // Claude looks at the pictures in PDFs of up to 100 pages
 var MAX_W = 555, MAX_H = 740; // points; fills an A4 page and leaves room for the caption
 
-// Run once from the editor, after deploying. Logs the private link for the phone.
+// Fill in here, in the editor only: the web app's address, ending in /exec.
+// (ScriptApp.getService().getUrl() gives the /dev address, which needs a sign-in.)
+var WEB_APP_URL = '';
+
+// Run once from the editor, after deploying. Puts the private link for the
+// phone in a Google Doc of its own, which only the owner can open.
 function connectPhone() {
-  DocumentApp.getActiveDocument(); // makes Google ask for the permission now
-  var url = ScriptApp.getService().getUrl();
-  Logger.log(connectionLink_(url));
+  if (!/\/exec$/.test(WEB_APP_URL)) throw new Error('Fill in WEB_APP_URL first');
+  var link = connectionLink_(WEB_APP_URL);
+  var doc = DocumentApp.create('Litteratur – connect your phone');
+  doc.getBody().appendParagraph('Open Litteratur').setLinkUrl(link);
+  doc.getBody().appendParagraph('Keep this link to yourself: it lets a phone add photos to your documents.');
+  Logger.log(doc.getUrl());
 }
 
 function connectionLink_(url) {
