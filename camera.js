@@ -1,7 +1,7 @@
 // The live camera and turning a frame or a picked file into a JPEG.
 import { LONG as LOOK, toGrey } from "./page.js";
 
-const LONG = 2200, QUALITY = 0.7; // sharp small print at about 600 kB, so sending stays quick
+const LONG = 2048, QUALITY = 0.75; // Google Docs keeps no more pixels than this; about 600 kB
 
 export function createCamera(video) {
   let stream = null, track = null, starting = null;
