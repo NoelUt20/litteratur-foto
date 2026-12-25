@@ -1,7 +1,7 @@
 // The live camera and turning a frame or a picked file into a JPEG.
 import { LONG as LOOK, toGrey } from "./page.js";
 
-const LONG = 2600, QUALITY = 0.82; // more than Claude uses per picture, about 1 MB
+const LONG = 2200, QUALITY = 0.7; // sharp small print at about 600 kB, so sending stays quick
 
 export function createCamera(video) {
   let stream = null, track = null, starting = null;

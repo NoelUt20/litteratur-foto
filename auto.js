@@ -4,7 +4,7 @@ import { findPage, coarse, moved, remember, likeness, crispness, toGrey, SAME } 
 const TICK = 110;         // ms between looks
 const STILL = 4;          // looks without movement before a photo
 export const MOVE = 0.03; // change that counts as movement
-const CRISP = 0.12;       // below this the letters are smeared
+const CRISP = 0.15;       // below this the letters are smeared
 const RECHECK = 800;      // look properly again this often, in case a page turn went unnoticed
 const RECENT = 2;         // pages to compare with: a book shows two at a time
 
