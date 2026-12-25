@@ -1,0 +1,5 @@
+*.heic
+*.jpeg
+*.jpg
+*.pdf
+node_modules

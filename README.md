@@ -1,0 +1,20 @@
+# Litteratur
+
+Phone web app: photograph book pages, and each photo lands in a Google Doc, in order.
+No text reading and no sign-in on the phone.
+
+- The app (`index.html` and the `.js` files) is static and hosted on GitHub Pages.
+- `script/` is a Google Apps Script web app that runs in the owner's Google account and adds the photos to the document.
+- A photo is written to the phone's storage before the app says it is taken, and counts as sent only after the script has read it back from the saved document. Sending again never doubles a photo.
+- A new part of the document starts after 90 photos, because Claude looks at the pictures only in PDFs of up to 100 pages. Claude reads only the text of a .docx, so give it a PDF.
+- Sent photos are removed from the phone after 30 days. The document keeps them.
+
+This repository is public. The connection link (script address and key) and photos must never be committed.
+
+## Tests
+
+`node --test test/*.test.js` (needs Playwright with Chromium). They run the real app and the real script against a stand-in for Google.
+
+## Release
+
+Change `VERSION` in `sw.js`. Changes to `script/` are pasted into the Apps Script project and deployed as a new version of the same deployment, which keeps the address.

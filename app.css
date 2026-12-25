@@ -1,0 +1,50 @@
+:root { --black: #0A0A0A; --yellow: #E0A500; --line: #2b2b2b; --dim: #a6a6a6; color-scheme: dark; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; background: var(--black); color: #fff; font: 16px/1.4 -apple-system, system-ui, sans-serif; overscroll-behavior: none; }
+button, input, a { font: inherit; color: inherit; }
+button { background: none; border: 0; padding: 0; min-height: 44px; cursor: pointer; touch-action: manipulation; }
+:focus-visible { outline: 2px solid var(--yellow); outline-offset: 2px; }
+#cam { position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: space-between; user-select: none; -webkit-user-select: none; }
+#video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+#flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+#flash.on { animation: flash .18s; }
+@keyframes flash { from { opacity: .7; } }
+header, footer { position: relative; background: rgba(10,10,10,.72); }
+header { display: flex; justify-content: space-between; gap: 12px; padding: calc(env(safe-area-inset-top) + 6px) 16px 6px; }
+#docBtn { display: flex; align-items: center; gap: 6px; font-weight: 600; min-width: 0; }
+#docName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#docBtn i { font-style: normal; color: var(--dim); }
+#status { font-size: 14px; color: var(--dim); white-space: nowrap; font-variant-numeric: tabular-nums; }
+#status.wait { color: #fff; } #status.bad { color: var(--yellow); font-weight: 600; }
+#camOff { position: relative; align-self: center; padding: 0 20px; border: 1px solid #555; border-radius: 22px; background: var(--black); }
+#note { position: relative; margin: auto 16px 12px; padding: 12px 14px; border-radius: 12px; background: #fff; color: var(--black); font-size: 15px; }
+footer { padding: 8px 0 calc(env(safe-area-inset-bottom) + 14px); }
+#strip { display: flex; gap: 8px; overflow-x: auto; padding: 0 16px; height: 66px; scrollbar-width: none; }
+#strip button { flex: none; position: relative; width: 48px; height: 64px; border-radius: 6px; overflow: hidden; background: #222; }
+#strip img { width: 100%; height: 100%; object-fit: cover; display: block; opacity: .5; }
+#strip .sent img { opacity: 1; }
+#strip span { position: absolute; right: 3px; bottom: 3px; width: 16px; height: 16px; border-radius: 50%; font: 700 11px/16px system-ui; background: var(--black); color: #fff; }
+#strip .sent span { background: var(--yellow); color: var(--black); }
+.row { display: flex; align-items: center; justify-content: space-around; padding-top: 12px; }
+.round { width: 48px; height: 48px; border-radius: 50%; background: #222; display: grid; place-items: center; }
+.round svg { width: 24px; fill: none; stroke: #fff; stroke-width: 1.6; stroke-linejoin: round; }
+.round[aria-pressed=true] { background: var(--yellow); } .round[aria-pressed=true] svg { stroke: var(--black); }
+.round:disabled { opacity: .3; }
+#shutter { width: 76px; height: 76px; border-radius: 50%; border: 4px solid #fff; padding: 4px; }
+#shutter span { display: block; width: 100%; height: 100%; border-radius: 50%; background: #fff; transition: transform .08s; }
+#shutter:active span { transform: scale(.88); }
+dialog { width: min(100%, 480px); max-width: none; margin: auto auto 0; padding: 20px 20px calc(env(safe-area-inset-bottom) + 16px); border: 0; border-radius: 20px 20px 0 0; background: #161616; color: #fff; max-height: 88dvh; }
+dialog::backdrop { background: rgba(0,0,0,.6); }
+h2 { margin: 0 0 12px; font-size: 20px; }
+#docList button { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; min-height: 48px; border-bottom: 1px solid var(--line); text-align: left; }
+#docList small { color: var(--dim); white-space: nowrap; } #docList [aria-current=true] { color: var(--yellow); font-weight: 600; }
+form { display: flex; gap: 12px; margin: 14px 0; }
+input { flex: 1; width: 100%; min-width: 0; height: 46px; padding: 0 12px; border: 1px solid #555; border-radius: 10px; background: var(--black); }
+form button { font-weight: 600; }
+.actions { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin: 6px 0 0; }
+.actions a { display: flex; align-items: center; min-height: 44px; }
+.actions .main { background: var(--yellow); color: var(--black); font-weight: 600; padding: 0 20px; border-radius: 22px; }
+#big { display: block; max-width: 100%; max-height: 62dvh; margin: 0 auto; border-radius: 8px; }
+#viewInfo, #connectHelp { color: var(--dim); } #connectMsg { min-height: 22px; color: var(--yellow); }
+@media (prefers-reduced-motion: reduce) { #flash.on { animation: none; } #shutter span { transition: none; } }
