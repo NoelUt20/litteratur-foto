@@ -261,7 +261,7 @@ function wake() {
   // On an iPhone the Home Screen app has its own storage, so it is connected there and not in Safari.
   const iosTab = /iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone;
   if (iosTab) {
-    $("connectHelp").textContent = "First copy your connection link. Then tap Share and “Add to Home Screen”, open Litteratur from there and paste the link.";
+    $("connectHelp").textContent = "First copy your connection link. Then tap Share and “Add to Home Screen”, open Uppslag from there and paste the link.";
     $("link").value = parseLink(location.hash) ? location.href : "";
     $("connectGo").textContent = "Copy link";
     $("connectGo").onclick = async () => {

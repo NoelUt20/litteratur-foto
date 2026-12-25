@@ -1,6 +1,6 @@
 // The whole app is stored on the phone, so it opens at once and without a connection.
 // Change VERSION with every release; the new version is used from the next start.
-const VERSION = "1.0.3", CACHE = "litteratur-" + VERSION;
+const VERSION = "1.0.4", CACHE = "litteratur-" + VERSION;
 const FILES = ["./", "app.css", "app.js", "store.js", "send.js", "camera.js", "page.js", "auto.js", "manifest.webmanifest", "icons/icon-180.png", "icons/icon-192.png", "icons/icon-512.png"];
 
 self.addEventListener("install", (e) => {

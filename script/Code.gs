@@ -15,8 +15,8 @@ var WEB_APP_URL = '';
 function connectPhone() {
   if (!/\/exec$/.test(WEB_APP_URL)) throw new Error('Fill in WEB_APP_URL first');
   var link = connectionLink_(WEB_APP_URL);
-  var doc = DocumentApp.create('Litteratur – connect your phone');
-  doc.getBody().appendParagraph('Open Litteratur').setLinkUrl(link);
+  var doc = DocumentApp.create('Uppslag – connect your phone');
+  doc.getBody().appendParagraph('Open Uppslag').setLinkUrl(link);
   doc.getBody().appendParagraph('Keep this link to yourself: it lets a phone add photos to your documents.');
   Logger.log(doc.getUrl());
 }

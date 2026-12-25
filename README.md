@@ -1,4 +1,4 @@
-# Litteratur
+# Uppslag
 
 Phone web app: photograph book pages, and each photo lands in a Google Doc, in order.
 No text reading and no sign-in on the phone.
