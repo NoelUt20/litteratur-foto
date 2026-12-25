@@ -1,13 +1,16 @@
 import * as store from "./store.js";
 import { createSender, parseLink, call } from "./send.js";
-import { createCamera, fromFile } from "./camera.js";
-import { makePdf } from "./pdf.js";
+import { createCamera, encode, fromFile } from "./camera.js";
+import { createAuto } from "./auto.js";
 
 const $ = (id) => document.getElementById(id);
-const KEEP_DAYS = 30, PDF_PAGES = 100;
+const SHOWN = 30; // small previews kept in memory, never on the phone
 const camera = createCamera($("video"));
-const sender = createSender({ onChange: refresh });
-let docs = [], current = null, photos = [], seq = 0, viewing = null, lightOn = false;
+const sender = createSender({ onChange: refresh, onArrived: (p) => {
+  arrived.push(p);
+  if (arrived.length > SHOWN) arrived.shift();
+} });
+let docs = [], current = null, photos = [], arrived = [], total = 0, seq = 0, viewing = null, lightOn = false;
 
 // ---- taking photos ----
 async function keep(shot, doc) {
@@ -26,25 +29,57 @@ function capture(getShot) {
   line = line.then(async () => {
     try {
       await keep(await getShot(), doc);
-      note("");
-      await refresh();
-      sender.kick();
-      return true;
     } catch (e) {
       if (e.message === "camera") { note("The camera had stopped, so no photo was taken. Try again."); startCamera(); }
       else if (e.name === "QuotaExceededError") note("Not saved: the phone is out of storage. Free some space and take this page again.");
       else note("Not saved. Take this page again.");
       return false;
     }
+    // It is saved from here on, so nothing below may report it as lost.
+    note("");
+    sender.kick();
+    await refresh().catch(() => {});
+    return true;
   });
   return line;
 }
 
-$("shutter").onclick = () => capture(async () => {
-  const shot = await camera.shoot();
-  $("flash").classList.remove("on"); void $("flash").offsetWidth; $("flash").classList.add("on");
-  return shot;
+// Shows and sounds that a page was taken, once it is safe.
+let audio = null;
+function sound() {
+  try {
+    audio ||= new AudioContext();
+    audio.resume();
+    const o = audio.createOscillator(), v = audio.createGain(), t = audio.currentTime;
+    o.frequency.setValueAtTime(880, t); o.frequency.setValueAtTime(1320, t + 0.07);
+    v.gain.setValueAtTime(0.25, t); v.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+    o.connect(v).connect(audio.destination); o.start(t); o.stop(t + 0.2);
+  } catch { /* no sound here: the screen shows it too */ }
+}
+// iOS allows sound only after the first touch.
+addEventListener("pointerdown", () => { try { (audio ||= new AudioContext()).resume(); } catch { /* fine */ } }, { once: true });
+function replay(el) { el.classList.remove("on"); void el.offsetWidth; el.classList.add("on"); }
+function celebrate() {
+  $("taken").textContent = `Page ${total + photos.filter((p) => p.doc === current.key).length} taken`;
+  replay($("flash")); replay($("taken"));
+  sound();
+}
+
+$("shutter").onclick = async () => {
+  if (await capture(async () => { const c = await camera.shoot(); auto.learn(c); return encode(c); })) celebrate();
+};
+
+const HINTS = {
+  none: "Point the camera at a page", cut: "Fit the whole page in the picture", still: "Hold still…",
+  same: "Taken. Turn the page", blurry: "Blurry. Move the phone a little", off: "Tap the button for each page", wait: "",
+};
+const auto = createAuto({
+  camera,
+  busy: () => document.hidden || !!document.querySelector("dialog[open]"),
+  hint: (k) => { if ($("hint").textContent !== HINTS[k]) $("hint").textContent = HINTS[k]; },
+  take: async (c) => { const ok = await capture(() => encode(c)); if (ok) celebrate(); return ok; },
 });
+$("auto").onclick = () => { auto.on = !auto.on; $("auto").setAttribute("aria-checked", auto.on); store.set("auto", auto.on); };
 $("pick").onclick = () => $("file").click();
 $("file").onchange = async () => {
   const files = [...$("file").files];
@@ -80,19 +115,21 @@ let queued = false, painting = false;
 async function refresh() {
   if (painting) { queued = true; return; }
   painting = true;
-  do { queued = false; photos = await store.allPhotos(); paint(); } while (queued);
-  painting = false;
+  try {
+    do { queued = false; photos = await store.allPhotos(); total = (await store.get("count:" + current.key)) || 0; paint(); } while (queued);
+  } finally { painting = false; }
 }
 
 const nodes = new Map();
 function paint() {
-  const waiting = photos.filter((p) => !p.sent).length, s = $("status"), err = sender.error;
-  if (!waiting) { s.className = ""; s.textContent = photos.length ? "✓ All in the document" : ""; }
+  const waiting = photos.length, s = $("status"), err = sender.error;
+  if (!waiting) { s.className = ""; s.textContent = total ? `✓ ${total} in the document` : ""; }
   else if (err) { s.className = "bad"; s.textContent = `${WHY[err.code] || WHY.error} · ${waiting} waiting`; }
   else { s.className = "wait"; s.textContent = `Sending ${waiting}…`; }
   $("docName").textContent = current.name;
 
-  const mine = photos.filter((p) => p.doc === current.key), ids = new Set(mine.map((p) => p.id)), strip = $("strip");
+  const sent = new Set(arrived.map((p) => p.id));
+  const mine = [...arrived, ...photos.filter((p) => !sent.has(p.id))].filter((p) => p.doc === current.key), ids = new Set(mine.map((p) => p.id)), strip = $("strip");
   let added = false;
   for (const [id, n] of nodes) if (!ids.has(id)) { n.remove(); nodes.delete(id); }
   mine.forEach((p, i) => {
@@ -104,9 +141,9 @@ function paint() {
       n.onclick = () => view(p.id);
       nodes.set(p.id, n); strip.append(n); added = true;
     }
-    n.className = p.sent ? "sent" : "";
-    n.lastChild.textContent = p.sent ? "✓" : "↑";
-    n.setAttribute("aria-label", `Photo ${i + 1}, ${p.sent ? "in the document" : "waiting"}`);
+    n.className = sent.has(p.id) ? "sent" : "";
+    n.lastChild.textContent = sent.has(p.id) ? "✓" : "↑";
+    n.setAttribute("aria-label", `Photo ${i + 1}, ${sent.has(p.id) ? "in the document" : "waiting"}`);
   });
   if (added) strip.scrollLeft = strip.scrollWidth;
 }
@@ -118,12 +155,13 @@ $("status").onclick = () => {
 
 // ---- one photo ----
 async function view(id) {
-  viewing = photos.find((p) => p.id === id);
   const buffer = await store.photoData(id);
-  if (!viewing || !buffer) return;
+  viewing = [...photos, ...arrived].find((p) => p.id === id);
+  if (!viewing) return;
   URL.revokeObjectURL($("big").src);
-  $("big").src = URL.createObjectURL(new Blob([buffer], { type: "image/jpeg" }));
-  $("viewInfo").textContent = viewing.sent ? `${viewing.taken}. It is in the document.` : `${viewing.taken}. Safe on this phone, not in the document yet.`;
+  // Once a photo is in the document, only this small preview is left.
+  $("big").src = buffer ? URL.createObjectURL(new Blob([buffer], { type: "image/jpeg" })) : viewing.thumb;
+  $("viewInfo").textContent = !buffer ? `${viewing.taken}. It is in the document.` : `${viewing.taken}. Safe on this phone, not in the document yet.`;
   $("remove").textContent = "Remove";
   $("view").showModal();
 }
@@ -132,28 +170,32 @@ $("remove").onclick = async () => {
   if ($("remove").textContent === "Remove") { $("remove").textContent = "Tap again to remove"; return; }
   $("remove").textContent = "Removing…";
   await sender.hold(viewing.id);
-  const p = (await store.allPhotos()).find((x) => x.id === viewing.id);
+  const left = (await store.allPhotos()).find((x) => x.id === viewing.id), p = left || viewing;
   // A photo that was tried may have arrived even if the answer got lost, so Google is asked too.
-  if (p.sent || p.tried) {
+  if (!left || left.tried) {
     const conn = await store.get("conn");
     const r = conn ? await call(conn, { action: "remove", doc: p.doc, id: p.id }) : { ok: false };
     if (!r.ok) { $("viewInfo").textContent = "Couldn’t reach the document, so nothing was removed."; $("remove").textContent = "Remove"; sender.release(p.id); return; }
   }
-  await store.removePhoto(p.id);
+  if (left) await store.removePhoto(p.id);
+  else await store.set("count:" + p.doc, Math.max(0, ((await store.get("count:" + p.doc)) || 1) - 1));
+  arrived = arrived.filter((x) => x.id !== p.id);
   $("view").close();
   refresh();
 };
 
 // ---- documents ----
-async function choose(doc) { current = doc; await store.set("current", doc.key); await showUrl(); refresh(); }
+async function choose(doc) { current = doc; auto.forget(); await store.set("current", doc.key); await showUrl(); refresh(); }
 async function showUrl() {
   const url = await store.get("url:" + current.key);
   $("openDoc").hidden = !url;
   if (url) $("openDoc").href = url;
 }
-function listDocs() {
-  $("docList").replaceChildren(...docs.map((d) => {
-    const b = document.createElement("button"), n = photos.filter((p) => p.doc === d.key).length, small = document.createElement("small");
+async function listDocs() {
+  const counts = await Promise.all(docs.map((d) => store.get("count:" + d.key)));
+  $("docList").replaceChildren(...docs.map((d, i) => {
+    const b = document.createElement("button"), small = document.createElement("small");
+    const n = (counts[i] || 0) + photos.filter((p) => p.doc === d.key).length;
     small.textContent = n === 1 ? "1 photo" : `${n} photos`;
     b.append(d.name, small);
     b.setAttribute("aria-current", d === current);
@@ -161,7 +203,7 @@ function listDocs() {
     return b;
   }));
 }
-$("docBtn").onclick = async () => { pdfFiles = null; $("pdf").textContent = "Make PDF for Claude"; listDocs(); await showUrl(); $("docs").showModal(); };
+$("docBtn").onclick = async () => { await listDocs(); await showUrl(); $("docs").showModal(); };
 $("newDoc").onsubmit = async (e) => {
   e.preventDefault();
   const name = $("newName").value.trim();
@@ -172,35 +214,6 @@ $("newDoc").onsubmit = async (e) => {
   $("newName").value = "";
   await choose(doc);
   $("docs").close();
-};
-
-// iOS only opens the share sheet straight after a tap, so this takes two taps.
-let pdfFiles = null;
-$("pdf").onclick = async () => {
-  const b = $("pdf");
-  if (pdfFiles) {
-    try { await navigator.share({ files: pdfFiles }); }
-    catch (e) {
-      if (e.name !== "AbortError") for (const f of pdfFiles) {
-        const a = document.createElement("a");
-        a.href = URL.createObjectURL(f); a.download = f.name; a.click();
-      }
-    }
-    return;
-  }
-  const doc = current, mine = photos.filter((p) => p.doc === doc.key);
-  if (!mine.length) { b.textContent = "No photos yet"; return; }
-  b.textContent = "Making PDF…";
-  const files = [];
-  for (let i = 0; i < mine.length; i += PDF_PAGES) {
-    const pages = [];
-    for (const p of mine.slice(i, i + PDF_PAGES)) pages.push({ w: p.w, h: p.h, buffer: await store.photoData(p.id) });
-    const part = mine.length > PDF_PAGES ? ` ${i / PDF_PAGES + 1}` : "";
-    files.push(new File([makePdf(pages)], `${doc.name.replace(/[/\\:]/g, "-")}${part}.pdf`, { type: "application/pdf" }));
-  }
-  if (doc !== current) return;
-  pdfFiles = files;
-  b.textContent = `Share PDF (${mine.length} ${mine.length === 1 ? "page" : "pages"})`;
 };
 
 // ---- connection ----
@@ -220,13 +233,12 @@ $("reconnect").onclick = () => { $("docs").close(); askConnect(); };
 document.querySelectorAll("[data-close]").forEach((b) => { b.onclick = () => b.closest("dialog").close(); });
 
 // ---- start ----
-async function clean() {
-  const old = Date.now() - KEEP_DAYS * 864e5;
-  for (const p of await store.allPhotos()) if (p.sent && p.sent < old) await store.removePhoto(p.id);
-}
+// Turning pages doesn't touch the screen, so keep it from going dark.
+async function stayAwake() { try { await navigator.wakeLock.request("screen"); } catch { /* not possible here */ } }
 function wake() {
   if (document.hidden) { camera.stop(); return; }
   if (!camera.live()) startCamera();
+  stayAwake();
   sender.now();
 }
 
@@ -235,9 +247,12 @@ function wake() {
   if (!docs.length) { docs = [{ key: crypto.randomUUID(), name: "Litteratur" }]; await store.set("docs", docs); }
   const key = await store.get("current");
   current = docs.find((d) => d.key === key) || docs[0];
-  await clean();
+  auto.on = (await store.get("auto")) !== false;
+  $("auto").setAttribute("aria-checked", auto.on);
   await refresh();
   startCamera();
+  stayAwake();
+  auto.start();
   navigator.storage?.persist?.();
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
   document.addEventListener("visibilitychange", wake);

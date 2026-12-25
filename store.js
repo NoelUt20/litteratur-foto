@@ -41,6 +41,12 @@ export const addPhoto = (meta, buffer) =>
   tx(["photos", "data"], "readwrite", (p, d) => { p.put(meta); d.put({ id: meta.id, buffer }); });
 export const allPhotos = async () => (await tx(["photos"], "readonly", (p) => p.getAll())).sort(byTime);
 export const photoData = async (id) => (await tx(["data"], "readonly", (d) => d.get(id)))?.buffer;
+// The photo is in the document: deletes it here and counts it, in one step.
+export const photoArrived = (id, doc) => tx(["photos", "data", "kv"], "readwrite", (p, d, kv) => {
+  p.delete(id); d.delete(id);
+  const g = kv.get("count:" + doc);
+  g.onsuccess = () => kv.put((g.result || 0) + 1, "count:" + doc);
+});
 export const removePhoto = (id) => tx(["photos", "data"], "readwrite", (p, d) => { p.delete(id); d.delete(id); });
 
 // Changes one photo's record in a single step. Never brings back a removed photo.

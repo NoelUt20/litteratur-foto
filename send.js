@@ -37,14 +37,14 @@ function base64(buffer) {
   });
 }
 
-export function createSender({ onChange }) {
+export function createSender({ onChange, onArrived }) {
   let running = false, again = false, wait = 0, timer = 0, error = null, inFlight = [];
   const held = new Set(); // photos being removed right now
 
   // The next photos to send: same document, oldest first. Photos that keep
   // failing step back so that they can't hold up the others.
   function next(list) {
-    const waiting = list.filter((p) => !p.sent && !held.has(p.id)).sort((a, b) => (a.tries >= 3) - (b.tries >= 3));
+    const waiting = list.filter((p) => !held.has(p.id)).sort((a, b) => (a.tries >= 3) - (b.tries >= 3));
     const first = waiting[0];
     if (!first) return [];
     if (first.tries) return [first];
@@ -66,7 +66,7 @@ export function createSender({ onChange }) {
     inFlight = [];
     const confirmed = new Set(r.ok ? r.confirmed : []);
     for (const p of batch) {
-      if (confirmed.has(p.id)) await store.patchPhoto(p.id, { sent: Date.now(), tries: 0 });
+      if (confirmed.has(p.id)) { await store.photoArrived(p.id, p.doc); onArrived(p); }
       // Lost connections say nothing about the photo, so only refusals count as tries.
       else await store.patchPhoto(p.id, { tries: (p.tries || 0) + (["network", "busy", "key", "google"].includes(r.code) ? 0 : 1) });
     }

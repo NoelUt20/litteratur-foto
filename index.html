@@ -19,6 +19,7 @@
 <main id="cam">
   <video id="video" playsinline muted autoplay></video>
   <div id="flash"></div>
+  <div id="taken" aria-live="assertive"></div>
   <header>
     <button id="docBtn" aria-haspopup="dialog"><span id="docName"></span><i aria-hidden="true">▾</i></button>
     <button id="status" role="status"></button>
@@ -26,6 +27,7 @@
   <button id="camOff" hidden>Tap to start the camera</button>
   <div id="note" role="alert" hidden></div>
   <footer>
+    <div class="top"><p id="hint" aria-live="polite"></p><button id="auto" role="switch" aria-checked="true">Auto</button></div>
     <div id="strip" aria-label="Photos in this document"></div>
     <div class="row">
       <button id="pick" class="round" aria-label="Add photos from the phone"><svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M4 16l4.5-4.5 4 4 2.5-2.5 5 4.5"/></svg></button>
@@ -39,8 +41,8 @@
 <dialog id="docs"><h2>Documents</h2>
   <div id="docList"></div>
   <form id="newDoc"><input id="newName" placeholder="New document, for example a book" aria-label="Name of the new document" maxlength="80" autocomplete="off"><button>Create</button></form>
-  <p class="actions"><a id="openDoc" target="_blank" rel="noopener">Open in Google Docs</a><button id="pdf">Make PDF for Claude</button></p>
-  <p class="actions"><button id="reconnect">Change connection</button><button data-close>Done</button></p>
+  <p class="actions"><a id="openDoc" target="_blank" rel="noopener">Open in Google Docs</a><button id="reconnect">Change connection</button></p>
+  <p class="actions"><span></span><button data-close>Done</button></p>
 </dialog>
 
 <dialog id="view"><img id="big" alt="The photo"><p id="viewInfo"></p>

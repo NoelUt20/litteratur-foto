@@ -1,4 +1,6 @@
 // The live camera and turning a frame or a picked file into a JPEG.
+import { LONG as LOOK, toGrey } from "./page.js";
+
 const LONG = 2600, QUALITY = 0.82; // more than Claude uses per picture, about 1 MB
 
 export function createCamera(video) {
@@ -29,11 +31,20 @@ export function createCamera(video) {
       const c = draw(video, video.videoWidth, video.videoHeight), s = sharpness(c);
       if (!best || s > best.s) { if (best) best.c.width = 0; best = { c, s }; } else c.width = 0;
     }
-    return encode(best.c);
+    return best.c;
+  }
+
+  // The current picture, small and grey, for finding the page.
+  const small = document.createElement("canvas"), sx = small.getContext("2d", { willReadFrequently: true });
+  function look(source = video, w = video.videoWidth, h = video.videoHeight) {
+    const k = LOOK / Math.max(w, h);
+    if (small.width !== Math.round(w * k) || small.height !== Math.round(h * k)) { small.width = Math.round(w * k); small.height = Math.round(h * k); }
+    sx.drawImage(source, 0, 0, small.width, small.height);
+    return { g: toGrey(sx.getImageData(0, 0, small.width, small.height).data), w: small.width, h: small.height };
   }
 
   return {
-    start, stop, live, shoot,
+    start, stop, live, shoot, look,
     get torch() { return !!track?.getCapabilities?.().torch; },
     light: (on) => track.applyConstraints({ advanced: [{ torch: on }] }),
   };
@@ -59,10 +70,10 @@ function sharpness(c) {
   return sum;
 }
 
-async function encode(c) {
+export async function encode(c) {
   const blob = await new Promise((r) => c.toBlob(r, "image/jpeg", QUALITY));
   if (!blob) throw new Error("encode");
-  const t = document.createElement("canvas"), k = 160 / Math.max(c.width, c.height);
+  const t = document.createElement("canvas"), k = 320 / Math.max(c.width, c.height);
   t.width = Math.round(c.width * k); t.height = Math.round(c.height * k);
   t.getContext("2d").drawImage(c, 0, 0, t.width, t.height);
   const out = { w: c.width, h: c.height, thumb: t.toDataURL("image/jpeg", 0.6), buffer: await blob.arrayBuffer() };
