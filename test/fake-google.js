@@ -1,7 +1,7 @@
 // A small stand-in for Google: runs the real Code.gs against documents kept in memory.
 const fs = require("fs"), vm = require("vm"), path = require("path");
 module.exports = function fakeGoogle() {
-  const docs = new Map(), props = new Map();
+  const docs = new Map(), props = new Map(), cache = new Map();
   let failSave = 0, n = 0;
   const clone = (s) => s.map((p) => ({ ...p }));
   function handle(id) {
@@ -30,6 +30,7 @@ module.exports = function fakeGoogle() {
   const ctx = vm.createContext({
     DocumentApp: { openById: handle, create: (name) => { const id = "doc" + ++n; docs.set(id, { name, paras: [{ text: "" }] }); return handle(id); }, getActiveDocument: () => null },
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props.get(k) ?? null, setProperty: (k, v) => props.set(k, v) }) },
+    CacheService: { getScriptCache: () => ({ putAll: (o) => { for (const [k, v] of Object.entries(o)) { if (v.length > 100000) throw new Error('too big'); cache.set(k, v); } }, getAll: (ks) => Object.fromEntries(ks.filter((k) => cache.has(k)).map((k) => [k, cache.get(k)])), removeAll: (ks) => ks.forEach((k) => cache.delete(k)) }) },
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
     ContentService: { MimeType: { JSON: 1 }, createTextOutput: (t) => ({ t, setMimeType() { return this; } }) },
     Utilities: { getUuid: () => require("crypto").randomUUID(), base64Decode: (s) => Buffer.from(s, "base64"), newBlob: (b) => b, base64EncodeWebSafe: (s) => Buffer.from(s).toString("base64url") },
@@ -37,7 +38,7 @@ module.exports = function fakeGoogle() {
   });
   vm.runInContext(fs.readFileSync(path.join(__dirname, "../script/Code.gs"), "utf8"), ctx);
   return {
-    docs, link: () => ctx.connectionLink_("https://script.google.com/macros/s/TEST/exec"), key: () => ctx.key_(),
+    docs, cache, link: () => ctx.connectionLink_("https://script.google.com/macros/s/TEST/exec"), key: () => ctx.key_(),
     post: (body) => JSON.parse(ctx.doPost({ postData: { contents: typeof body === "string" ? body : JSON.stringify(body) } }).t),
     failSaves: (k) => { failSave = k; },
     ids: () => [...docs.values()].map((d) => d.paras.filter((p) => p.img).map((p) => p.img.alt)),

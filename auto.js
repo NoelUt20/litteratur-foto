@@ -1,15 +1,17 @@
 // Takes a page by itself when it is whole, still and sharp, and only once.
 import { findPage, coarse, moved, remember, likeness, crispness, toGrey, SAME } from "./page.js";
 
-const TICK = 110;         // ms between looks
-const STILL = 4;          // looks without movement before a photo
+const TICK = 50;          // ms between looks
+const APART = 100;        // compares with a look at least this long ago, so slow movement shows too
+const STILL = 200;        // ms without movement before a photo
 export const MOVE = 0.03; // change that counts as movement
 const CRISP = 0.15;       // below this the letters are smeared
+const CLEAR = 0.35;       // from here on, a second try can't be much sharper
 const RECHECK = 800;      // look properly again this often, in case a page turn went unnoticed
 const RECENT = 2;         // pages to compare with: a book shows two at a time
 
 export function createAuto({ camera, busy, hint, take }) {
-  let on = true, prev = null, still = 0, settled = null, pages = [], working = false, checked = false;
+  let on = true, seen = [], since = 0, settled = null, pages = [], working = false, checked = false;
 
   // settled: what was decided about the picture as it is, until it changes.
   function settle(c, why, ms = Infinity) { settled = { c, why, until: performance.now() + ms }; hint(why); }
@@ -21,31 +23,48 @@ export function createAuto({ camera, busy, hint, take }) {
     return !!hit;
   }
 
+  // Since when the picture has been still, or 0 while it moves.
+  function stillness(c, now) {
+    const old = seen.findLast((x) => now - x.t >= APART);
+    seen = [...seen.filter((x) => now - x.t < 4 * APART), { c, t: now }];
+    if (!old || moved(old.c, c) >= MOVE) since = 0;
+    else since ||= old.t;
+    return since;
+  }
+  function restart() { seen = []; since = 0; }
+
   async function look() {
-    if (!on) { hint("off"); prev = settled = null; return; }
-    if (busy() || !camera.live()) { hint("wait"); prev = null; still = 0; return; }
-    const l = camera.look(), c = coarse(l.g, l.w, l.h);
-    still = moved(prev, c) < MOVE ? still + 1 : 0;
-    prev = c;
-    if (settled && performance.now() < settled.until && moved(settled.c, c) < MOVE * 1.5) return;
-    if (settled || still === 0) checked = false;
+    if (!on) { hint("off"); restart(); settled = null; return; }
+    if (busy() || !camera.live()) { hint("wait"); restart(); return; }
+    const l = camera.look(), c = coarse(l.g, l.w, l.h), now = performance.now(), still = stillness(c, now);
+    if (settled && now < settled.until && moved(settled.c, c) < MOVE * 1.5) return;
+    if (settled || !still) checked = false;
     settled = null;
     const page = findPage(l.g, l.w, l.h);
     if (!page.page) { hint(page.why); return; }
-    if (still < 2) { hint("still"); return; }
+    if (!still) { hint("still"); return; }
     if (!checked && known(l, page)) { settle(c, "same", RECHECK); return; }
     checked = true;
-    if (still < STILL) return;
+    if (performance.now() - still < STILL) return;
 
-    const photo = await camera.shoot(), s = camera.look(photo, photo.width, photo.height), sc = coarse(s.g, s.w, s.h), sp = findPage(s.g, s.w, s.h);
-    still = 0;
-    // The hand may have started turning the page in the last moment.
-    if (!sp.page || moved(c, sc) > MOVE * 1.5) { photo.width = 0; return; }
-    if (crisp(photo, sp.box, s) < CRISP) { photo.width = 0; settle(sc, "blurry", 500); return; }
-    if (await take(photo)) { add(s, sp.box); settle(sc, "same", RECHECK); } else settle(sc, "wait", 4000);
+    let best = null;
+    for (let i = 0; i < 3 && !(best && best.crisp >= CLEAR); i++) {
+      if (i) await new Promise((r) => setTimeout(r, 40));
+      const photo = camera.grab(), s = camera.look(photo, photo.width, photo.height), sc = coarse(s.g, s.w, s.h), sp = findPage(s.g, s.w, s.h);
+      // The hand may have started turning the page in the last moment.
+      const p = { photo, s, sc, sp, crisp: sp.page && moved(c, sc) <= MOVE * 1.5 ? crisp(photo, sp.box, s) : -1 };
+      if (!best || p.crisp > best.crisp) { if (best) best.photo.width = 0; best = p; } else photo.width = 0;
+    }
+    const { photo, s, sc, sp } = best;
+    restart();
+    if (best.crisp < CRISP) { photo.width = 0; if (best.crisp >= 0) settle(sc, "blurry", 400); return; }
+    // The picture is taken, so the page may be turned while it is being saved.
+    const mem = add(s, sp.box);
+    settle(sc, "same", RECHECK);
+    take(photo).then((ok) => { if (!ok) { pages = pages.filter((p) => p !== mem); settle(sc, "wait", 4000); } });
   }
 
-  function add(l, box) { pages = [[remember(l.g, l.w, l.h, box)], ...pages].slice(0, RECENT); }
+  function add(l, box) { const mem = [remember(l.g, l.w, l.h, box)]; pages = [mem, ...pages].slice(0, RECENT); return mem; }
 
   // Looks at the middle of the text, at half size so that grain counts less.
   function crisp(photo, box, s) {
@@ -61,10 +80,10 @@ export function createAuto({ camera, busy, hint, take }) {
     const t = performance.now();
     if (!working) {
       working = true;
-      try { await look(); } catch { prev = null; still = 0; }
+      try { await look(); } catch { restart(); }
       working = false;
     }
-    setTimeout(loop, Math.max(20, TICK - (performance.now() - t)));
+    setTimeout(loop, Math.max(10, TICK - (performance.now() - t)));
   }
 
   return {

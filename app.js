@@ -44,7 +44,7 @@ function capture(getShot) {
   return line;
 }
 
-// Shows and sounds that a page was taken, once it is safe.
+// Shows and sounds that a page was taken.
 let audio = null;
 function sound() {
   try {
@@ -59,14 +59,15 @@ function sound() {
 // iOS allows sound only after the first touch.
 addEventListener("pointerdown", () => { try { (audio ||= new AudioContext()).resume(); } catch { /* fine */ } }, { once: true });
 function replay(el) { el.classList.remove("on"); void el.offsetWidth; el.classList.add("on"); }
-function celebrate() {
+// Flash and sound come when the picture is taken: turn the page. The number follows when it is safe.
+function celebrate() { replay($("flash")); sound(); }
+function safe() {
   $("taken").textContent = `Page ${total + photos.filter((p) => p.doc === current.key).length} taken`;
-  replay($("flash")); replay($("taken"));
-  sound();
+  replay($("taken"));
 }
 
 $("shutter").onclick = async () => {
-  if (await capture(async () => { const c = await camera.shoot(); auto.learn(c); return encode(c); })) celebrate();
+  if (await capture(async () => { const c = await camera.shoot(); celebrate(); auto.learn(c); return encode(c); })) safe();
 };
 
 const HINTS = {
@@ -77,7 +78,7 @@ const auto = createAuto({
   camera,
   busy: () => document.hidden || !!document.querySelector("dialog[open]"),
   hint: (k) => { if ($("hint").textContent !== HINTS[k]) $("hint").textContent = HINTS[k]; },
-  take: async (c) => { const ok = await capture(() => encode(c)); if (ok) celebrate(); return ok; },
+  take: async (c) => { celebrate(); const ok = await capture(() => encode(c)); if (ok) safe(); return ok; },
 });
 $("auto").onclick = () => { auto.on = !auto.on; $("auto").setAttribute("aria-checked", auto.on); store.set("auto", auto.on); };
 $("pick").onclick = () => $("file").click();

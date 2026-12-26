@@ -52,7 +52,8 @@ function doPost(e) {
 
 function handle_(req) {
   if (!req || req.key !== key_()) return { ok: false, code: 'key', message: 'Wrong key' };
-  if (req.action === 'hello') return { ok: true };
+  if (req.action === 'hello') return { ok: true, pieces: true };
+  if (req.action === 'put') return put_(req);
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(25000)) return { ok: false, code: 'busy', message: 'Busy' };
   try {
@@ -62,6 +63,38 @@ function handle_(req) {
   } finally {
     lock.releaseLock();
   }
+}
+
+// Photos arrive in pieces, several at the same time, because Google limits the
+// speed of each upload. Pieces wait in the cache until the photo is added. If
+// the cache loses one, the phone still has the photo and sends it again.
+var PART = 95000; // the cache takes 100 kB per value
+
+function put_(req) {
+  var parts = {}, base = 'p:' + req.id + ':' + req.piece + ':';
+  for (var i = 0; i * PART < req.data.length; i++) parts[base + i] = req.data.substr(i * PART, PART);
+  CacheService.getScriptCache().putAll(parts, 1800);
+  return { ok: true };
+}
+
+function pieceKeys_(p) {
+  var keys = [];
+  for (var n = 0; n < p.pieces.length; n++) {
+    for (var i = 0; i * PART < p.pieces[n]; i++) keys.push('p:' + p.id + ':' + n + ':' + i);
+  }
+  return keys;
+}
+
+// The photo's data, or null when it is not complete.
+function data_(p) {
+  if (p.data) return p.data;
+  var keys = pieceKeys_(p), got = CacheService.getScriptCache().getAll(keys), all = '';
+  for (var i = 0; i < keys.length; i++) {
+    if (!got[keys[i]]) return null;
+    all += got[keys[i]];
+  }
+  var size = p.pieces.reduce(function (a, b) { return a + b; }, 0);
+  return all.length === size ? all : null;
 }
 
 // state: { ids: [docId, ...] }, newest last
@@ -113,22 +146,28 @@ function add_(req) {
     }
     // A photo sent just before the document filled up is in the one before.
     var earlier = req.retry && state.ids.length > 1 ? idsIn_(open_(state.ids[state.ids.length - 2])) : {};
-    var count = Object.keys(have).length, dirty = false, written = [];
+    var count = Object.keys(have).length, dirty = false, written = [], missing = [];
 
     req.photos.forEach(function (p) {
       if (have[p.id] || earlier[p.id]) { confirmed.push(p.id); return; }
+      // Later photos wait for a missing one, so that the order stays right.
+      var data = missing.length ? null : data_(p);
+      if (!data) { missing.push(p.id); return; }
       if (!doc || count >= MAX_PER_DOC) {
         if (dirty) { confirmed = confirmed.concat(finish_(doc, written)); written = []; dirty = false; }
         doc = create_(req.doc, state, req.name || 'Litteratur');
         count = 0;
       }
-      append_(doc, p, ++count);
+      append_(doc, p, data, ++count);
       have[p.id] = true;
       written.push(p.id);
       dirty = true;
     });
     if (dirty) confirmed = confirmed.concat(finish_(doc, written));
-    return { ok: true, confirmed: confirmed, url: 'https://docs.google.com/document/d/' + state.ids[state.ids.length - 1] + '/edit' };
+    var done = [];
+    req.photos.forEach(function (p) { if (p.pieces && confirmed.indexOf(p.id) >= 0) done = done.concat(pieceKeys_(p)); });
+    if (done.length) CacheService.getScriptCache().removeAll(done);
+    return { ok: true, confirmed: confirmed, missing: missing.slice(0, 1), url: 'https://docs.google.com/document/d/' + state.ids[state.ids.length - 1] + '/edit' };
   } catch (err) {
     return { ok: false, code: err.code || 'error', message: String(err.message || err) };
   }
@@ -142,8 +181,8 @@ function finish_(doc, written) {
   return written.filter(function (w) { return have[w]; });
 }
 
-function append_(doc, p, number) {
-  var blob = Utilities.newBlob(Utilities.base64Decode(p.data), 'image/jpeg', p.id + '.jpg');
+function append_(doc, p, data, number) {
+  var blob = Utilities.newBlob(Utilities.base64Decode(data), 'image/jpeg', p.id + '.jpg');
   var body = doc.getBody();
   var para = number === 1 && body.getNumChildren() === 1 ? body.getChild(0).asParagraph() : body.appendParagraph('');
   tight_(para);

@@ -21,6 +21,8 @@ export function createCamera(video) {
   function stop() { stream?.getTracks().forEach((t) => t.stop()); stream = track = null; }
   const live = () => !!track && track.readyState === "live" && !track.muted && video.readyState >= 2 && !video.paused;
 
+  const grab = () => draw(video, video.videoWidth, video.videoHeight);
+
   // Takes the sharpest of three frames, so a small shake doesn't cost a page.
   async function shoot() {
     if (starting) await starting.catch(() => {}); // tapped while the app was opening
@@ -28,7 +30,7 @@ export function createCamera(video) {
     let best = null;
     for (let i = 0; i < 3; i++) {
       if (i) await new Promise((r) => setTimeout(r, 50));
-      const c = draw(video, video.videoWidth, video.videoHeight), s = sharpness(c);
+      const c = grab(), s = sharpness(c);
       if (!best || s > best.s) { if (best) best.c.width = 0; best = { c, s }; } else c.width = 0;
     }
     return best.c;
@@ -44,7 +46,7 @@ export function createCamera(video) {
   }
 
   return {
-    start, stop, live, shoot, look,
+    start, stop, live, shoot, grab, look,
     get torch() { return !!track?.getCapabilities?.().torch; },
     light: (on) => track.applyConstraints({ advanced: [{ torch: on }] }),
   };

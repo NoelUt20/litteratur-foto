@@ -149,32 +149,57 @@ export function remember(g, w, h, box) {
 export function likeness(mem, g, w, h) {
   const s = half(g, w, h);
   if (mem.w !== s.w || mem.h !== s.h) return 0;
+  const sums = windows(s);
   let top = 0;
   for (const pieces of mem.views) {
     if (pieces.length < 6) continue;
     const at = [];
+    let best = 0;
     for (let i = 0; i < pieces.length; i++) {
       if (i === 5 && !at.length) break; // clearly not this view
-      const f = find(pieces[i], s);
-      if (f) at.push(f);
+      // Not enough pieces left to reach the limit.
+      if ((best + pieces.length - i) / pieces.length < SAME) break;
+      const f = find(pieces[i], s, sums);
+      if (!f) continue;
+      at.push(f);
+      for (const [x, y] of at) best = Math.max(best, at.filter(([a, b]) => Math.abs(a - x) <= AGREE && Math.abs(b - y) <= AGREE).length);
+      if (best / pieces.length >= SAME) break;
     }
-    for (const [x, y] of at) {
-      const same = at.filter(([a, b]) => Math.abs(a - x) <= AGREE && Math.abs(b - y) <= AGREE).length;
-      top = Math.max(top, same / pieces.length);
-    }
+    top = Math.max(top, best / pieces.length);
     if (top >= SAME) break;
   }
   return top;
 }
 
+// The spread of brightness in every window of a piece's size, worked out once.
+function windows({ p, w, h }) {
+  const W = w + 1, a = new Float64Array(W * (h + 1)), q = new Float64Array(W * (h + 1));
+  for (let y = 0; y < h; y++) for (let x = 0, r = 0, t = 0; x < w; x++) {
+    const v = p[y * w + x];
+    r += v; t += v * v;
+    a[(y + 1) * W + x + 1] = a[y * W + x + 1] + r; q[(y + 1) * W + x + 1] = q[y * W + x + 1] + t;
+  }
+  const out = new Float32Array(w * h);
+  for (let y = 0; y + PH <= h; y++) for (let x = 0; x + PW <= w; x++) {
+    const i = y * W + x, j = i + PH * W, m = a[j + PW] - a[j] - a[i + PW] + a[i];
+    out[y * w + x] = Math.max(1, q[j + PW] - q[j] - q[i + PW] + q[i] - (m * m) / (PW * PH));
+  }
+  return out;
+}
+
 // Where a piece fits best, as a movement, or null when it fits nowhere.
-function find({ x, y, v }, s) {
+function find({ x, y, v }, s, sums) {
   let best = MATCH * MATCH, at = null;
+  const p = s.p, w = s.w;
   for (let py = Math.max(0, y - REACH); py <= Math.min(s.h - PH, y + REACH); py++) {
-    for (let px = Math.max(0, x - REACH); px <= Math.min(s.w - PW, x + REACH); px++) {
-      let m = 0, q = 0, d = 0;
-      for (let b = 0, k = 0; b < PH; b++) for (let a = 0, i = (py + b) * s.w + px; a < PW; a++, i++, k++) { const t = s.p[i]; m += t; q += t * t; d += t * v[k]; }
-      const r = d > 0 ? (d * d) / (q - (m * m) / v.length || 1) : 0;
+    for (let px = Math.max(0, x - REACH); px <= Math.min(w - PW, x + REACH); px++) {
+      const all = sums[py * w + px];
+      let d = 0;
+      // Every other row first: most places are clearly wrong already there.
+      for (let b = 0; b < PH; b += 2) for (let a = 0, i = (py + b) * w + px, k = b * PW; a < PW; a++) d += p[i++] * v[k++];
+      if (d < 0.15 * Math.sqrt(all)) continue;
+      for (let b = 1; b < PH; b += 2) for (let a = 0, i = (py + b) * w + px, k = b * PW; a < PW; a++) d += p[i++] * v[k++];
+      const r = d > 0 ? (d * d) / all : 0;
       if (r > best) { best = r; at = [px - x, py - y]; }
     }
   }
